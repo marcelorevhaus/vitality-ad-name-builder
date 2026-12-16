@@ -166,14 +166,15 @@ footer{max-width:980px;margin:0 auto;padding:0 16px 30px;color:var(--mute);font-
 <main>
  <section class="card legend">
   <h2>How an ad name is built</h2>
-  <p class="sub">Five parts separated by spaces, each starting with a capital letter</p>
-  <div class="nmx"><span>Pros</span> <span>Una</span> <span>FrankRelief</span> <span>History</span> <span>Animal-Camel</span></div>
+  <p class="sub">Six parts separated by spaces. Each starts with a capital letter; the fan page code is all caps</p>
+  <div class="nmx"><span>Pros</span> <span>Una</span> <span>FrankRelief</span> <span>History</span> <span>Animal-Camel</span> <span>VEEO</span></div>
   <div class="lg" id="lg">
    <div class="part" data-k="aud"><b>Audience<button type="button" class="lq" aria-expanded="false" aria-label="Explain Audience">?</button></b><code>Pros</code> Prospecting, <code>Buy</code> Buyers</div>
    <div class="part" data-k="fun"><b>Funnel<button type="button" class="lq" aria-expanded="false" aria-label="Explain Funnel">?</button></b>Awareness stage: <code>Una Prb Sol Prd Mst</code></div>
    <div class="part" data-k="hint"><b>URL hint<button type="button" class="lq" aria-expanded="false" aria-label="Explain URL hint">?</button></b>1-2 words from the landing page, e.g. <code>NotJustAge</code></div>
    <div class="part" data-k="ang"><b>Angle<button type="button" class="lq" aria-expanded="false" aria-label="Explain Angle">?</button></b>Short word, e.g. <code>Bruising</code></div>
    <div class="part" data-k="con"><b>Concept-Name<button type="button" class="lq" aria-expanded="false" aria-label="Explain Concept-Name">?</button></b>What the picture is + 1 word, e.g. <code>Emo-Gasp</code></div>
+   <div class="part" data-k="fan"><b>Fan page<button type="button" class="lq" aria-expanded="false" aria-label="Explain Fan page">?</button></b>Page the ad runs from, last: <code>VEEO FFW TSC ARC TOC</code></div>
    <div class="lgx" id="lgx" role="region" aria-live="polite" hidden></div>
   </div>
  </section>
@@ -208,6 +209,12 @@ footer{max-width:980px;margin:0 auto;padding:0 16px 30px;color:var(--mute);font-
    </div>
    <div class="status" id="urlStatus"></div>
    <div class="hint">Paste a URL to fill the hint, or type one. Max 15, e.g. NotJustAge</div>
+  </div>
+
+  <div class="field">
+   <div class="lab">Fan page <span class="req">*</span></div>
+   <div class="chips" id="fanpage"></div>
+   <div class="hint">The Facebook page the ad runs from. Its code goes at the end of the ad name.</div>
   </div>
 
   <div class="field">
@@ -247,7 +254,7 @@ footer{max-width:980px;margin:0 auto;padding:0 16px 30px;color:var(--mute);font-
  </section>
 </main>
 </div>
-<footer>Scheme: <code>Audience Funnel UrlHint Angle Concept-Name</code>, e.g. <code>Pros Una FrankRelief History Animal-Camel</code></footer>
+<footer>Scheme: <code>Audience Funnel UrlHint Angle Concept-Name FanPage</code>, e.g. <code>Pros Una FrankRelief History Animal-Camel VEEO</code></footer>
 
 <div class="modal" id="modal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
  <div class="adhead"><h3 id="mTitle">Concepts</h3><button class="btn sm" id="mClose" type="button">Close</button></div>
@@ -264,6 +271,7 @@ function h(tag,props,kids){var e=document.createElement(tag);if(props)for(var k 
  (kids||[]).forEach(function(c){if(c==null)return;e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
 
 /* ---------- reference data ---------- */
+var FANS=[{v:'VEEO',n:'Vitality Extracts Essential Oils'},{v:'FFW',n:'Families For Wellness'},{v:'TSC',n:'Thin Skin Community'},{v:'ARC',n:'Arthritis Relief Community'},{v:'TOC',n:'The Oil Club'}];
 var AUDIENCES=[{v:'Pros',n:'Prospecting'},{v:'Buy',n:'Buyers'}];
 var FUNNELS=[
  {v:'UNA',n:'Unaware',m:"Doesn't realize there's a problem.",d:'Spark curiosity with stories, big ideas or everyday symptoms they have normalized. No pitch yet.'},
@@ -321,7 +329,7 @@ var HINT_MAP={
 var BASE='https://vitalityextracts.com';
 
 /* ---------- state ---------- */
-var S={audience:'',funnel:'',url:'',hint:'',hintAuto:true,angle:'',anglePill:'',ads:[]};
+var S={audience:'',funnel:'',fan:'',url:'',hint:'',hintAuto:true,angle:'',anglePill:'',ads:[]};
 var nextId=1;
 
 /* ---------- sanitizers ---------- */
@@ -353,13 +361,14 @@ function parseUrl(raw){
  return {slug:slug,hint:mapped||hintFromSlug(slug),fromMap:!!mapped,host:u.hostname}}
 
 /* ---------- names ---------- */
-function batchParts(){return {aud:S.audience,fun:cap(S.funnel),hint:cleanHint(S.hint),ang:cleanAngle(S.angle)}}
-function batchMissing(){var p=batchParts(),m=[];if(!p.aud)m.push('Audience');if(!p.fun)m.push('Funnel stage');if(!p.hint)m.push('URL hint');if(!p.ang)m.push('Angle');return m}
+function batchParts(){return {aud:S.audience,fun:cap(S.funnel),hint:cleanHint(S.hint),ang:cleanAngle(S.angle),fan:S.fan}}
+function batchMissing(){var p=batchParts(),m=[];if(!p.aud)m.push('Audience');if(!p.fun)m.push('Funnel stage');if(!p.hint)m.push('URL hint');if(!p.fan)m.push('Fan page');if(!p.ang)m.push('Angle');return m}
 function adReady(a){return a.type&&cleanName(a.concept)}
 /* ad name: parts separated by single spaces, e.g. Pros Una FrankRelief History Animal-Camel */
 function conceptPart(a){return cap(a.type)+'-'+cleanName(a.concept)}
-function adName(a){var p=batchParts();return [p.aud,p.fun,p.hint,p.ang,conceptPart(a)].join(' ')}
-function adNameDraft(a){var p=batchParts();return [p.aud||'Audience',p.fun||'Funnel',p.hint||'UrlHint',p.ang||'Angle',(a.type?cap(a.type):'Concept')+'-'+(cleanName(a.concept)||'Name')].join(' ')}
+/* fan page code goes LAST and stays all caps: Pros Una FrankRelief History Animal-Camel VEEO */
+function adName(a){var p=batchParts();return [p.aud,p.fun,p.hint,p.ang,conceptPart(a),p.fan].join(' ')}
+function adNameDraft(a){var p=batchParts();return [p.aud||'Audience',p.fun||'Funnel',p.hint||'UrlHint',p.ang||'Angle',(a.type?cap(a.type):'Concept')+'-'+(cleanName(a.concept)||'Name'),p.fan||'FanPage'].join(' ')}
 /* files inside an ad (internal detail, never shown as a warning): images Concept-Name-Variant Size.ext when the aspect reads as 4:5 or 1:1,
    e.g. Emo-Gasp-A 45.jpg, otherwise Emo-Gasp-A.jpg; videos never carry a size, e.g. Gift-Three-A.mp4 */
 var LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -373,15 +382,16 @@ function assignVariants(){
 function fileName(a){return conceptPart(a)+'-'+(a.variant||'A')+(!a.vid&&a.size?' '+a.size:'')+'.'+extOf(a)}
 
 /* ---------- build form ---------- */
-function chips(id,name,opts,key,label){
+function chips(id,name,opts,key,raw){
  var box=$('#'+id);
  opts.forEach(function(o){
   var inp=h('input',{type:'radio',name:name,value:o.v});
   inp.addEventListener('change',function(){S[key]=o.v;update()});
-  box.appendChild(h('label',null,[inp,h('span',{cls:'c'},[cap(o.v),h('small',{text:o.n})])]))});
+  box.appendChild(h('label',null,[inp,h('span',{cls:'c'},[raw?o.v:cap(o.v),h('small',{text:o.n})])]))});
 }
 chips('audience','audience',AUDIENCES,'audience');
 chips('funnel','funnel',FUNNELS,'funnel');
+chips('fanpage','fanpage',FANS,'fan',true);
 (function(){
  var ul=$('#stageList');FUNNELS.forEach(function(f){var li=h('li',{'data-v':f.v},[h('b',{text:cap(f.v)}),' '+f.n+'. '+f.m+' ',h('i',{text:f.d})]);ul.appendChild(li)});
  var ap=$('#anglePills');ANGLES.forEach(function(a){var b=h('button',{type:'button',cls:'apill','data-v':a,'aria-pressed':'false',text:a});
@@ -423,6 +433,7 @@ $('#angle').addEventListener('blur',function(){this.value=cleanAngle(this.value)
   fun:function(){return [h('h4',{text:'Funnel: awareness stage'}),h('p',{text:"Eugene Schwartz's 5 stages of awareness: how much the viewer already knows."}),h('ul',null,FUNNELS.map(function(f){return li(cap(f.v),f.n+'. '+f.m,f.d)}))]},
   hint:function(){return [h('h4',{text:'URL hint'}),h('p',null,['1-2 words from the landing page URL slug, or free text. Each word starts with a capital, no spaces or hyphens, max 15.']),h('p',null,['Known pages use the approved hint map, e.g. ',code('frankincense-balm-relief'),' → ',code(HINT_MAP['pages/frankincense-balm-relief'])]),h('p',null,['Other pages use whole slug words, e.g. ',code('lavender-sleep-roller'),' → ',code(hintFromSlug('lavender-sleep-roller'))])]},
   ang:function(){return [h('h4',{text:'Angle'}),h('p',null,['Short word for the problem or benefit you lead with. First letter capital, letters only.']),h('p',null,['e.g. ',code('Bruising'),' ',code('Joints'),' ',code('Scalp')])]},
+  fan:function(){return [h('h4',{text:'Fan page'}),h('p',null,['The Facebook page the ad runs from. The code goes last in the ad name and stays all caps, e.g. ',code('Pros Una FrankRelief History Animal-Camel VEEO'),'.']),h('ul',null,FANS.map(function(f){return li(f.v,f.n)}))]},
   con:function(){return [h('h4',{text:'Concept-Name'}),h('p',null,['What the picture is + a 1-word name, joined with a hyphen, e.g. ',code('Emo-Gasp'),'. The name keeps each ad unique.']),h('ul',null,TYPES.map(function(t){return li(cap(t.v),t.n)}))]}};
  function close(){if(!openK)return;var b=grid.querySelector('.part[data-k="'+openK+'"]');if(b){b.classList.remove('open');b.querySelector('.lq').setAttribute('aria-expanded','false')}pop.hidden=true;pop.textContent='';openK=''}
  function open(k){close();var b=grid.querySelector('.part[data-k="'+k+'"]');pop.textContent='';X[k]().forEach(function(n){pop.appendChild(n)});
@@ -441,9 +452,10 @@ function extOf(a){var m=/\.([A-Za-z0-9]+)$/.exec(a.name);if(m)return m[1].toLowe
 /* filename -> concept + name. Case-insensitive; splits on - _ space and dots.
    Concept = first token whose letters (trailing digits ignored, e.g. cur01) match a concept code.
    Name = next meaningful word after it (skips numbers, sizes/ratios, variant letters, old format tokens, filler).
-   No concept code -> name from the first meaningful word. Full ad names, new (Pros Una FrankRelief History Animal-Camel) or old
+   Fan page codes (VEEO FFW TSC ARC TOC) are never names. No concept code -> name from the first meaningful word.
+   Full ad names, new (Pros Una FrankRelief History Animal-Camel VEEO, fan page optional) or old
    (Pros_UNA_frankrelief_HISTORY_ANIMAL-CAMEL), also return the batch parts; the hint keeps its original letter case. */
-var SKIP_WORDS=['FINAL','COPY','EDIT','EDITED','DRAFT','NEW','OLD','COPYOF','SQ','SQUARE','PORTRAIT','VERTICAL','HD','HIRES','SCREENSHOT','DSC','PXL','JPG','JPEG','PNG','WEBP','MP4','MOV'];
+var SKIP_WORDS=['VEEO','FFW','TSC','ARC','TOC','FINAL','COPY','EDIT','EDITED','DRAFT','NEW','OLD','COPYOF','SQ','SQUARE','PORTRAIT','VERTICAL','HD','HIRES','SCREENSHOT','DSC','PXL','JPG','JPEG','PNG','WEBP','MP4','MOV'];
 function fnRaw(fn){return String(fn||'').replace(/\.(png|jpe?g|webp|gif|avif|heic|mp4|mov|m4v|webm)$/i,'').split(/[\-_\s.]+/).map(function(t){return t.replace(/[^A-Za-z0-9]/g,'')}).filter(Boolean)}
 function fnTokens(fn){return fnRaw(fn).map(function(t){return t.toUpperCase()})}
 function isVarTok(t){return /^[A-Z]\d?$/.test(t)&&!/^V\d$/.test(t)}
@@ -452,11 +464,14 @@ function isSkipTok(t){
 function conceptOf(t){var m=/^([A-Z]+)\d*$/.exec(t);if(!m)return '';var c=m[1];return TYPES.some(function(x){return x.v===c})?c:''}
 /* old lowercase hints (frankrelief) get the hint map's casing (FrankRelief) when they match a known hint */
 function mapCase(hn){var l=hn.toLowerCase();for(var k in HINT_MAP){if(HINT_MAP[k].toLowerCase()===l)return HINT_MAP[k]}return hn}
+function fanOf(t){return FANS.some(function(f){return f.v===t})?t:''}
 function guess(fn){
  var raw=fnRaw(fn),tk=raw.map(function(t){return t.toUpperCase()}),out={type:'',name:'',v:'',batch:null},start=0;
  var aud=tk[0]==='PROS'?'Pros':tk[0]==='BUY'?'Buy':'';
  if(aud&&tk.length>=5&&FUNNELS.some(function(f){return f.v===tk[1]})){
-  out.batch={aud:aud,fun:tk[1],hint:mapCase(cleanHint(raw[2])),ang:/^[A-Z]+$/.test(tk[3])?cap(tk[3]):''};start=4}
+  out.batch={aud:aud,fun:tk[1],hint:mapCase(cleanHint(raw[2])),ang:/^[A-Z]+$/.test(tk[3])?cap(tk[3]):'',fan:''};start=4;
+  /* fan page code: the last fan code after the batch parts (new names end with it; old names have none) */
+  for(var fi=tk.length-1;fi>=4;fi--){if(fanOf(tk[fi])){out.batch.fan=tk[fi];break}}}
  var ci=-1;
  for(var i=start;i<tk.length;i++){var c=conceptOf(tk[i]);if(c){out.type=c;ci=i;break}}
  var ni=-1;
@@ -470,6 +485,7 @@ function applyBatchGuess(b){
  if(!S.audience&&b.aud){S.audience=b.aud;var r=document.querySelector('input[name=audience][value="'+b.aud+'"]');if(r)r.checked=true;hit=true}
  if(!S.funnel&&b.fun){S.funnel=b.fun;var r2=document.querySelector('input[name=funnel][value="'+b.fun+'"]');if(r2)r2.checked=true;hit=true}
  if(!cleanHint(S.hint)&&b.hint){S.hint=cleanHint(b.hint);$('#hint').value=S.hint;S.hintAuto=false;hit=true}
+ if(!S.fan&&b.fan){S.fan=b.fan;var r3=document.querySelector('input[name=fanpage][value="'+b.fan+'"]');if(r3)r3.checked=true;hit=true}
  if(!cleanAngle(S.angle)&&b.ang){S.angle=b.ang;$('#angle').value=b.ang;S.anglePill=ANGLES.indexOf(b.ang)>-1?b.ang:'';hit=true}
  if(hit)toast('Filled empty fields from the ad name in the file name')}
 function sizeFromRatio(w,hh){if(!w||!hh)return '';var r=w/hh;if(r>=0.72&&r<=0.88)return '45';if(r>=0.93&&r<=1.07)return '11';return ''}
@@ -554,7 +570,7 @@ function analyze(){
 var lastOk=false;
 /* why an ad name can't be copied yet: only real name parts */
 function copyWhy(a){var m=[],p=batchParts();
- if(!p.aud)m.push('pick an audience');if(!p.fun)m.push('pick a funnel stage');if(!p.hint)m.push('add a URL hint');if(!p.ang)m.push('add an angle');
+ if(!p.aud)m.push('pick an audience');if(!p.fun)m.push('pick a funnel stage');if(!p.hint)m.push('add a URL hint');if(!p.fan)m.push('pick a fan page');if(!p.ang)m.push('add an angle');
  if(!a.type)m.push('choose a concept');if(!cleanName(a.concept))m.push('add a 1-word name');
  if(!m.length)return '';if(m.length===1)return m[0].charAt(0).toUpperCase()+m[0].slice(1)+' to copy';return 'To copy: '+m.join(', ')}
 function update(){
@@ -583,13 +599,13 @@ function update(){
  var hasFiles=S.ads.some(function(a){return a.file});$('#outC').disabled=!lastOk||!hasFiles;$('#zipNote').hidden=!(an.length&&!hasFiles)}
 
 /* ---------- outputs ---------- */
-var COLS=['ad_name','audience','funnel','url_hint','lp_url','angle','concept_type','concept_name','file_name','original_filename'];
-function rowsData(list){var p=batchParts(),out=[];(list||S.ads).forEach(function(a){out.push({ad_name:adName(a),audience:p.aud,funnel:p.fun,url_hint:p.hint,lp_url:String(S.url||'').trim(),angle:p.ang,concept_type:cap(a.type),concept_name:cleanName(a.concept),file_name:a.file?fileName(a):'',original_filename:a.file?a.name:''})});return out}
+var COLS=['ad_name','audience','funnel','url_hint','lp_url','angle','concept_type','concept_name','fan_page','file_name','original_filename'];
+function rowsData(list){var p=batchParts(),out=[];(list||S.ads).forEach(function(a){out.push({ad_name:adName(a),audience:p.aud,funnel:p.fun,url_hint:p.hint,lp_url:String(S.url||'').trim(),angle:p.ang,concept_type:cap(a.type),concept_name:cleanName(a.concept),fan_page:p.fan,file_name:a.file?fileName(a):'',original_filename:a.file?a.name:''})});return out}
 function csvCell(v){v=String(v==null?'':v);if(/^[=+@\t\r-]/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function buildCsv(list){var lines=[COLS.join(',')];rowsData(list).forEach(function(r){lines.push(COLS.map(function(c){return csvCell(r[c])}).join(','))});return lines.join('\r\n')+'\r\n'}
 function namesList(){var o=[];S.ads.forEach(function(a){if(!adReady(a))return;var n=adName(a);if(o.indexOf(n)<0)o.push(n)});return o}
 function namesText(){return namesList().join('\n')+'\n'}
-function fileStem(){var p=batchParts();return 'Ad Names '+[p.aud,p.fun,p.hint,p.ang].join(' ')}
+function fileStem(){var p=batchParts();return 'Ad Names '+[p.aud,p.fun,p.hint,p.ang,p.fan].join(' ')}
 function copyText(t){
  function fb(){var ta=h('textarea',{style:'position:fixed;top:0;left:0;opacity:0'});ta.value=t;document.body.appendChild(ta);ta.focus();ta.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}ta.remove();return ok}
  if(navigator.clipboard&&navigator.clipboard.writeText){return navigator.clipboard.writeText(t).then(function(){return true},function(){return fb()})}
