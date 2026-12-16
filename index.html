@@ -449,19 +449,53 @@ $('#angle').addEventListener('blur',function(){this.value=cleanAngle(this.value)
 
 /* ---------- files ---------- */
 function extOf(a){var m=/\.([A-Za-z0-9]+)$/.exec(a.name);if(m)return m[1].toLowerCase();var mt={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/quicktime':'mov'};return mt[a.file.type]||'bin'}
-/* filename -> concept + name. Case-insensitive; splits on - _ space and dots.
-   Concept = first token whose letters (trailing digits ignored, e.g. cur01) match a concept code.
-   Name = next meaningful word after it (skips numbers, sizes/ratios, variant letters, old format tokens, filler).
-   Fan page codes (VEEO FFW TSC ARC TOC) are never names. No concept code -> name from the first meaningful word.
+/* filename -> concept + name. Case-insensitive; splits on - _ space, dots and camelCase.
+   1) Concept code first (unchanged priority): first token whose letters (trailing digits ignored, e.g. cur01) match a code.
+   2) No code -> keyword fallback (KW_RULES, checked in priority order: Offer, Review, Vs, strong Prod (how-to, demo...),
+      View (before-after only, so "Before Bed" never means View), Diag, Animal, Emo, Cur, Raw, then weak Prod (spray, balm, oil...)).
+   Name = 1 word: code path keeps the word after the code; otherwise the first meaningful word, skipping filler/stop words,
+   numbers, sizes, variant letters, fan codes and the keyword(s) that set the concept; product-family words (spray, balm...)
+   and concept keywords are used only when no better word exists. Nothing found -> concept stays empty (hint shows).
    Full ad names, new (Pros Una FrankRelief History Animal-Camel VEEO, fan page optional) or old
    (Pros_UNA_frankrelief_HISTORY_ANIMAL-CAMEL), also return the batch parts; the hint keeps its original letter case. */
-var SKIP_WORDS=['VEEO','FFW','TSC','ARC','TOC','FINAL','COPY','EDIT','EDITED','DRAFT','NEW','OLD','COPYOF','SQ','SQUARE','PORTRAIT','VERTICAL','HD','HIRES','SCREENSHOT','DSC','PXL','JPG','JPEG','PNG','WEBP','MP4','MOV'];
+var SKIP_WORDS=['VEEO','FFW','TSC','ARC','TOC','FINAL','COPY','EDIT','EDITED','DRAFT','NEW','OLD','COPYOF','SQ','SQUARE','PORTRAIT','VERTICAL','HD','HIRES','SCREENSHOT','DSC','PXL','JPG','JPEG','PNG','WEBP','MP4','MOV',
+ 'BEFORE','AFTER','BED','VERSION','VER','REV','IMG','IMAGE','IMAGES','PIC','PHOTO','VIDEO','VID','CLIP','AD','ADS','THE','AN','OF','FOR','AND','WITH','HOW','TO','IN','ON','AT','BY','MY','YOUR','OUR','IS','IT','AM','PM','FROM','THIS','THAT','UP','STORY','REEL','STATIC','MOCKUP','TEST','SAMPLE','ALT','ORIG','ORIGINAL','EXPORT','RENDER','WIP','HEVC','H264','H265','HDR'];
+var KW_RULES=[
+ ['OFFER',['SALE','SALES','DEAL','DEALS','BOGO','OFF','DISCOUNT','DISCOUNTS','PRICE','PRICES','PRICING','BLACKFRIDAY','CYBERMONDAY','GIFT','GIFTS','BUNDLE','BUNDLES','FREE','SAVE','SAVINGS','OFFER','OFFERS','COUPON','PROMO','PERCENT','PCT']],
+ ['REVIEW',['REVIEW','REVIEWS','STARS','STAR','TESTIMONIAL','TESTIMONIALS','UGC','CUSTOMER','CUSTOMERS','RATING','RATINGS','RATED']],
+ ['VS',['VS','VERSUS','COMPARE','COMPARED','COMPARISON','INSTEAD']],
+ ['PROD',['HOWTO','DEMO','DEMOS','TUTORIAL','APPLY','APPLYING','APPLICATION','STEPS','STEP','ROUTINE','UNBOXING','UNBOX']],
+ ['VIEW',['BEFOREAFTER','CLOSEUP','POV','VIEW','MACRO']],
+ ['DIAG',['DIAGRAM','DIAGRAMS','CHART','CHARTS','INFOGRAPHIC','ILLUSTRATED','ILLUSTRATION','ANATOMY','XRAY','GRAPH','DIAGNOSIS']],
+ ['ANIMAL',['ANIMAL','ANIMALS','CAMEL','CAMELS','DOG','DOGS','PUPPY','CAT','CATS','KITTEN','HORSE','HORSES','COW','BIRD','OWL','BEE','BEES','ELEPHANT','LION','TIGER','BEAR','FISH','SHEEP','GOAT','PIG','DEER','RABBIT','BUNNY','TURTLE','TORTOISE','MONKEY','FOX','WOLF','EAGLE','BUTTERFLY','CHICKEN','DUCK','FROG','SNAKE','GIRAFFE','ZEBRA','DONKEY','LAMB','PARROT']],
+ ['EMO',['SAD','CRY','CRYING','TEARS','EMOTIONAL','EMOTION','PAIN','PAINFUL','HURTS','HURT','WORRIED','WORRY','EMBARRASSED','ASHAMED','HIDDEN','HIDING','LONELY','FRUSTRATED']],
+ ['CUR',['CURIOSITY','CURIOUS','SECRET','SECRETS','ANCIENT','HISTORY','HISTORIC','MYTH','MYTHS','TREE','TREES','ORIGIN','ORIGINS','STRANGE','WEIRD','MYSTERY','BIBLE','LEGEND']],
+ ['RAW',['RAW','SELFIE','IPHONE','PHONE','UNPOLISHED','LOFI','HANDHELD']],
+ ['PROD',['SPRAY','BALM','OIL','OILS','BOTTLE','BOTTLES','JAR','JARS','PRODUCT','PRODUCTS','SERUM','CREAM','ROLLER','LOTION','PACKSHOT','PACKAGING','BOX']]];
+var PROD_WORDS=['SPRAY','BALM','OIL','OILS','BOTTLE','BOTTLES','JAR','JARS','PRODUCT','PRODUCTS','SERUM','CREAM','ROLLER','LOTION','PACKSHOT','PACKAGING','BOX','ESSENTIAL'];
+var KW_PAIRS={'HOW TO':'HOWTO','BEFORE AFTER':'BEFOREAFTER','CLOSE UP':'CLOSEUP','BLACK FRIDAY':'BLACKFRIDAY','CYBER MONDAY':'CYBERMONDAY','X RAY':'XRAY','LO FI':'LOFI','UN BOXING':'UNBOXING'};
 function fnRaw(fn){return String(fn||'').replace(/\.(png|jpe?g|webp|gif|avif|heic|mp4|mov|m4v|webm)$/i,'').split(/[\-_\s.]+/).map(function(t){return t.replace(/[^A-Za-z0-9]/g,'')}).filter(Boolean)}
 function fnTokens(fn){return fnRaw(fn).map(function(t){return t.toUpperCase()})}
 function isVarTok(t){return /^[A-Z]\d?$/.test(t)&&!/^V\d$/.test(t)}
 function isSkipTok(t){
- return /^\d+$/.test(t)||/^\d+X\d+$/.test(t)||/^(IMG|VID)\d*$/.test(t)||isVarTok(t)||/^V\d+$/.test(t)||/^(FINAL|COPY|EDIT)\d*$/.test(t)||SKIP_WORDS.indexOf(t)>-1||!/[A-Z]/.test(t)}
+ return /^\d+$/.test(t)||/^\d+X\d+$/.test(t)||/^\d+(K|P|S|SEC)$/.test(t)||/^(IMG|VID)\d*$/.test(t)||isVarTok(t)||/^V\d+$/.test(t)||/^(FINAL|COPY|EDIT)\d*$/.test(t)||SKIP_WORDS.indexOf(t)>-1||!/[A-Z]/.test(t)}
 function conceptOf(t){var m=/^([A-Z]+)\d*$/.exec(t);if(!m)return '';var c=m[1];return TYPES.some(function(x){return x.v===c})?c:''}
+/* raw tokens -> words, also split on camelCase (BeforeBed -> Before Bed; Heli5Benefits stays whole-ish per piece) */
+function camelSplit(raw){var out=[];raw.forEach(function(t){t.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').split(' ').forEach(function(x){if(x)out.push(x)})});return out}
+/* keyword fallback: returns {type, used:[token indexes that set it]} on the uppercased word list */
+function keywordConcept(tk,fn){
+ var pairs=[];for(var i=0;i<tk.length-1;i++){var k=KW_PAIRS[tk[i]+' '+tk[i+1]];if(k)pairs.push({w:k,ix:[i,i+1]})}
+ /* "before and after" */
+ for(var j=0;j<tk.length-2;j++){if(tk[j]==='BEFORE'&&tk[j+1]==='AND'&&tk[j+2]==='AFTER')pairs.push({w:'BEFOREAFTER',ix:[j,j+1,j+2]})}
+ var paired={};pairs.forEach(function(p){p.ix.forEach(function(x){paired[x]=1})});
+ var words=pairs.slice();tk.forEach(function(t,i){if(!paired[i])words.push({w:t,ix:[i]})});
+ var money=/\$\s?\d/.test(String(fn||''))||tk.some(function(t){return /^\d+(OFF|PCT|PERCENT)$/.test(t)});
+ for(var r=0;r<KW_RULES.length;r++){
+  var rule=KW_RULES[r],used=[];
+  words.forEach(function(w){if(rule[1].indexOf(w.w)>-1)used=used.concat(w.ix)});
+  if(rule[0]==='OFFER'&&money&&!used.length)used=[-1];
+  if(used.length)return {type:rule[0],used:used}}
+ return null}
 /* old lowercase hints (frankrelief) get the hint map's casing (FrankRelief) when they match a known hint */
 function mapCase(hn){var l=hn.toLowerCase();for(var k in HINT_MAP){if(HINT_MAP[k].toLowerCase()===l)return HINT_MAP[k]}return hn}
 function fanOf(t){return FANS.some(function(f){return f.v===t})?t:''}
@@ -475,9 +509,26 @@ function guess(fn){
  var ci=-1;
  for(var i=start;i<tk.length;i++){var c=conceptOf(tk[i]);if(c){out.type=c;ci=i;break}}
  var ni=-1;
- for(var j=(ci>-1?ci+1:start);j<tk.length;j++){if(!isSkipTok(tk[j])){out.name=cap(tk[j]);ni=j;break}}
- if(ni<0&&ci>-1){for(var q=start;q<ci;q++){if(!isSkipTok(tk[q])){out.name=cap(tk[q]);ni=q;break}}}
- if(ni>-1){for(var k=ni+1;k<tk.length;k++){if(isVarTok(tk[k])){out.v=tk[k].charAt(0);break}if(!isSkipTok(tk[k]))break}}
+ if(ci>-1){
+  /* concept code found: original behavior (word after the code, else before it) */
+  for(var j=ci+1;j<tk.length;j++){if(!isSkipTok(tk[j])){out.name=cap(tk[j]);ni=j;break}}
+  if(ni<0){for(var q=start;q<ci;q++){if(!isSkipTok(tk[q])){out.name=cap(tk[q]);ni=q;break}}}
+  if(ni>-1){for(var k=ni+1;k<tk.length;k++){if(isVarTok(tk[k])){out.v=tk[k].charAt(0);break}if(!isSkipTok(tk[k]))break}}
+ }else{
+  /* no code: keyword fallback on camelCase-split words after the batch parts */
+  var rw=camelSplit(raw.slice(start)),wt=rw.map(function(t){return t.toUpperCase()});
+  var kc=keywordConcept(wt,fn),used={};
+  if(kc){out.type=kc.type;kc.used.forEach(function(x){used[x]=1})}
+  var best=-1,prod=-1,kw=-1;
+  for(var w=0;w<wt.length;w++){
+   if(isSkipTok(wt[w]))continue;
+   if(used[w]){if(kw<0)kw=w;continue}
+   if(PROD_WORDS.indexOf(wt[w])>-1){if(prod<0)prod=w;continue}
+   best=w;break}
+  var pick=best>-1?best:prod>-1?prod:kw;
+  if(pick>-1){out.name=cap(wt[pick]);
+   for(var k2=pick+1;k2<wt.length;k2++){if(isVarTok(wt[k2])){out.v=wt[k2].charAt(0);break}if(!isSkipTok(wt[k2])&&!used[k2])break}}
+ }
  if(!out.type&&!out.name&&!out.batch)return null;
  return out}
 function applyBatchGuess(b){
@@ -557,7 +608,7 @@ function analyze(){
  assignVariants();
  return S.ads.map(function(a){
   var f=[],c=cleanName(a.concept);
-  if(!a.type)f.push(['e','Choose a concept.']);
+  if(!a.type)f.push(['e',a.file?'Choose a concept. The file name had no concept word.':'Choose a concept.']);
   if((a.gType&&a.type)||(a.gName&&cleanName(a.concept)))f.push(['i','Filled from file name. Change if wrong.']);
   if(!c)f.push(['e','Add a 1-word name, e.g. Gasp.']);
   else{
