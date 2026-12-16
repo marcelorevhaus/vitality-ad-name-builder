@@ -18,6 +18,6 @@ Examples:
 - Angle: one capitalized word, e.g. `Bruising`.
 - Concept-Name: what the picture is (`Emo` `Diag` `Cur` `Raw` `Animal` `View` `Review` `Vs` `Prod` `Offer`) plus a 1-word name, joined by a hyphen.
 
-There are no underscores, and no format or size in the name. Uploaded files in the ZIP go in a folder named for the ad and are named by concept, variant and size in the same style, e.g. `Pros Una FrankRelief History Animal-Camel/Animal-Camel-A 45.jpg`. Uploading a file named in the old style (`ANIMAL-CAMEL-B_45.jpg`, `Pros_UNA_frankrelief_HISTORY_ANIMAL-CAMEL`) or the new style still fills in the concept and name, and a full ad name also fills any empty shared fields.
+There are no underscores, and no format or size in the name. Uploaded files in the ZIP go in a folder named for the ad, in the same style. Images are named by concept, variant and size, e.g. `Pros Una FrankRelief History Animal-Camel/Animal-Camel-A 45.jpg` (no size if the image isn't 4:5 or 1:1). Videos (mp4, mov, webm, any shape) get concept and variant only, e.g. `Gift-Three-A.mp4`. The size is only part of the file name; the page never warns about it. Uploading a file named in the old style (`ANIMAL-CAMEL-B_45.jpg`, `Pros_UNA_frankrelief_HISTORY_ANIMAL-CAMEL`) or the new style still fills in the concept and name, and a full ad name also fills any empty shared fields.
 
 Live: https://marcelorevhaus.github.io/vitality-ad-name-builder/
