@@ -95,6 +95,8 @@ input[type=text]:focus,select:focus,button:focus-visible,.drop:focus-visible{out
 .cpy:hover{background:#E9DDFF}.cpy:disabled{opacity:.4;cursor:not-allowed}
 .cpy svg{width:15px;height:15px;display:block}
 .cpy.done{background:var(--ok-bg);color:var(--ok)}
+.cpy.off{opacity:.45;cursor:not-allowed}
+.cpywhy{flex-basis:100%;color:var(--mute);font-size:12px}
 .adhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .flags{margin-top:5px;display:flex;flex-direction:column;gap:3px}
 .flag{font-size:12px;border-radius:6px;padding:3px 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -390,9 +392,36 @@ $('#angle').addEventListener('blur',function(){this.value=cleanAngle(this.value)
 
 /* ---------- files ---------- */
 function extOf(a){var m=/\.([A-Za-z0-9]+)$/.exec(a.name);if(m)return m[1].toLowerCase();var mt={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/quicktime':'mov'};return mt[a.file.type]||'bin'}
-function guess(fn){var base=fn.replace(/\.[^.]+$/,'').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
- for(var i=0;i<base.length;i++){var t=base[i];if(TYPES.some(function(x){return x.v===t})){var n=base[i+1]&&!/^\d+$/.test(base[i+1])&&!/^(IMG|VID)\d*$/.test(base[i+1])?base[i+1]:'';var v=n&&/^[A-Z]$/.test(base[i+2]||'')?base[i+2]:'';return {type:t,name:n,v:v}}}
- return null}
+/* filename -> concept + name. Case-insensitive; splits on - _ space and dots.
+   Concept = first token whose letters (trailing digits ignored, e.g. cur01) match a concept code.
+   Name = next meaningful word after it (skips numbers, sizes/ratios, variant letters, old format tokens, filler).
+   No concept code -> name from the first meaningful word. Full ad names (Pros_UNA_hint_ANGLE_TYPE-NAME) also return the batch parts. */
+var SKIP_WORDS=['FINAL','COPY','EDIT','EDITED','DRAFT','NEW','OLD','COPYOF','SQ','SQUARE','PORTRAIT','VERTICAL','HD','HIRES','SCREENSHOT','DSC','PXL','JPG','JPEG','PNG','WEBP','MP4','MOV'];
+function fnTokens(fn){return String(fn||'').replace(/\.(png|jpe?g|webp|gif|avif|heic|mp4|mov|m4v|webm)$/i,'').toUpperCase().split(/[\-_\s.]+/).map(function(t){return t.replace(/[^A-Z0-9]/g,'')}).filter(Boolean)}
+function isVarTok(t){return /^[A-Z]\d?$/.test(t)&&!/^V\d$/.test(t)}
+function isSkipTok(t){
+ return /^\d+$/.test(t)||/^\d+X\d+$/.test(t)||/^(IMG|VID)\d*$/.test(t)||isVarTok(t)||/^V\d+$/.test(t)||/^(FINAL|COPY|EDIT)\d*$/.test(t)||SKIP_WORDS.indexOf(t)>-1||!/[A-Z]/.test(t)}
+function conceptOf(t){var m=/^([A-Z]+)\d*$/.exec(t);if(!m)return '';var c=m[1];return TYPES.some(function(x){return x.v===c})?c:''}
+function guess(fn){
+ var tk=fnTokens(fn),out={type:'',name:'',v:'',batch:null},start=0;
+ var aud=tk[0]==='PROS'?'Pros':tk[0]==='BUY'?'Buy':'';
+ if(aud&&tk.length>=5&&FUNNELS.some(function(f){return f.v===tk[1]})){
+  out.batch={aud:aud,fun:tk[1],hint:tk[2].toLowerCase(),ang:/^[A-Z]+$/.test(tk[3])?tk[3]:''};start=4}
+ var ci=-1;
+ for(var i=start;i<tk.length;i++){var c=conceptOf(tk[i]);if(c){out.type=c;ci=i;break}}
+ var ni=-1;
+ for(var j=(ci>-1?ci+1:start);j<tk.length;j++){if(!isSkipTok(tk[j])){out.name=tk[j];ni=j;break}}
+ if(ni<0&&ci>-1){for(var q=start;q<ci;q++){if(!isSkipTok(tk[q])){out.name=tk[q];ni=q;break}}}
+ if(ni>-1){for(var k=ni+1;k<tk.length;k++){if(isVarTok(tk[k])){out.v=tk[k].charAt(0);break}if(!isSkipTok(tk[k]))break}}
+ if(!out.type&&!out.name&&!out.batch)return null;
+ return out}
+function applyBatchGuess(b){
+ if(!b)return;var hit=false;
+ if(!S.audience&&b.aud){S.audience=b.aud;var r=document.querySelector('input[name=audience][value="'+b.aud+'"]');if(r)r.checked=true;hit=true}
+ if(!S.funnel&&b.fun){S.funnel=b.fun;var r2=document.querySelector('input[name=funnel][value="'+b.fun+'"]');if(r2)r2.checked=true;hit=true}
+ if(!cleanHint(S.hint)&&b.hint){S.hint=cleanHint(b.hint);$('#hint').value=S.hint;S.hintAuto=false;hit=true}
+ if(!cleanAngle(S.angle)&&b.ang){S.angle=b.ang;$('#angle').value=b.ang;S.anglePill=ANGLES.indexOf(b.ang)>-1?b.ang:'';hit=true}
+ if(hit)toast('Filled empty fields from the ad name in the file name')}
 function sizeFromRatio(w,hh){if(!w||!hh)return '';var r=w/hh;if(r>=0.72&&r<=0.88)return '45';if(r>=0.93&&r<=1.07)return '11';return ''}
 function isVideo(f){return /^video\//.test(f.type)||/\.(mp4|mov|m4v|webm)$/i.test(f.name)}
 
@@ -401,8 +430,8 @@ function addFiles(list){
  var skipped=0;
  arr.forEach(function(f){
   if(S.ads.some(function(a){return a.file&&a.file.name===f.name&&a.file.size===f.size&&a.file.lastModified===f.lastModified})){skipped++;return}
-  var g=guess(f.name),vid=isVideo(f);
-  var ad={id:nextId++,file:f,name:f.name,vid:vid,w:0,h:0,type:g?g.type:'',concept:g?g.name:'',guessed:!!g,varGuess:g?g.v:'',variant:'',size:'',ratioOdd:false,els:{}};
+  var g=guess(f.name),vid=isVideo(f);if(g)applyBatchGuess(g.batch);
+  var ad={id:nextId++,file:f,name:f.name,vid:vid,w:0,h:0,type:g?g.type:'',concept:g?g.name:'',gType:!!(g&&g.type),gName:!!(g&&g.name),varGuess:g?g.v:'',variant:'',size:'',ratioOdd:false,els:{}};
   S.ads.push(ad);renderAd(ad);
   var url=URL.createObjectURL(f);
   function dims(w,hh){ad.w=w;ad.h=hh;var s=sizeFromRatio(w,hh);ad.ratioOdd=!s;ad.size=s;update()}
@@ -412,7 +441,7 @@ function addFiles(list){
  if(skipped)toast(skipped+' file(s) already added, skipped');
  update()}
 function addTyped(){
- var ad={id:nextId++,file:null,name:'',vid:false,w:0,h:0,type:'',concept:'',guessed:false,varGuess:'',variant:'',size:'',ratioOdd:false,els:{}};
+ var ad={id:nextId++,file:null,name:'',vid:false,w:0,h:0,type:'',concept:'',gType:false,gName:false,varGuess:'',variant:'',size:'',ratioOdd:false,els:{}};
  S.ads.push(ad);renderAd(ad);update();ad.els.type.focus()}
 
 var CPY_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
@@ -426,20 +455,20 @@ function renderAd(ad){
  e.concept=h('input',{type:'text',placeholder:'GASP',maxlength:'20',autocomplete:'off',spellcheck:'false'});e.concept.value=ad.concept;
  e.tdesc=h('div',{cls:'tdesc'});e.nm=h('div',{cls:'nm'});e.flags=h('div',{cls:'flags'});
  function mkCopy(nmEl){var b=h('button',{type:'button',cls:'cpy',title:'Copy ad name','aria-label':'Copy ad name'});b.innerHTML=CPY_ICON;
-  b.addEventListener('click',function(){if(b.disabled)return;copyText(nmEl.textContent).then(function(ok){
+  b.addEventListener('click',function(){if(b.classList.contains('off')){toast(b.getAttribute('data-why')||'Fill in the missing parts first');return}copyText(nmEl.textContent).then(function(ok){
    b.classList.toggle('done',ok);b.innerHTML=ok?OK_ICON+'Copied':CPY_ICON+'Failed';clearTimeout(b._t);b._t=setTimeout(function(){b.classList.remove('done');b.innerHTML=CPY_ICON},1400)})});return b}
- e.cpy=mkCopy(e.nm);
+ e.cpy=mkCopy(e.nm);e.why=h('div',{cls:'cpywhy'});e.why.hidden=true;
  var help=h('button',{type:'button',cls:'btn q',title:'All concepts','aria-label':'Help: all concepts',text:'?'});help.addEventListener('click',window.openHelp);
  var rm=h('button',{type:'button',cls:'btn del',text:'Delete'});rm.addEventListener('click',function(){S.ads=S.ads.filter(function(x){return x!==ad});e.root.remove();update()});
- e.type.addEventListener('change',function(){ad.type=this.value;ad.guessed=false;update()});
- e.concept.addEventListener('input',function(){ad.concept=this.value;ad.guessed=false;update()});
+ e.type.addEventListener('change',function(){ad.type=this.value;ad.gType=false;update()});
+ e.concept.addEventListener('input',function(){ad.concept=this.value;ad.gName=false;update()});
  e.concept.addEventListener('blur',function(){this.value=cleanName(this.value);ad.concept=this.value;update()});
  e.root=h('div',{cls:'ad'},[e.thumb,h('div',null,[
   h('div',{cls:'adhead'},[e.fn,rm]),
   h('div',{cls:'grid4'},[
    h('div',null,[h('label',{text:'Concept *'}),h('div',{style:'display:flex;gap:6px;align-items:center'},[e.type,help])]),
    h('div',null,[h('label',{text:'Name (1 word) *'}),e.concept])]),
-  e.tdesc,h('div',{cls:'nmrow'},[e.nm,e.cpy]),e.flags])]);
+  e.tdesc,h('div',{cls:'nmrow',style:'flex-wrap:wrap'},[e.nm,e.cpy,e.why]),e.flags])]);
  $('#adsList').appendChild(e.root)}
 
 function syncAd(ad){
@@ -457,18 +486,23 @@ function analyze(){
  return S.ads.map(function(a){
   var f=[],c=cleanName(a.concept);
   if(!a.type)f.push(['e','Choose a concept.']);
-  if(a.guessed&&a.type)f.push(['i','Pre-filled from file name. Change if wrong.']);
+  if((a.gType&&a.type)||(a.gName&&cleanName(a.concept)))f.push(['i','Filled from file name. Change if wrong.']);
   if(!c)f.push(['e','Add a 1-word name, e.g. GASP.']);
   else{
    if(FUNNEL_WORDS.indexOf(c)>-1)f.push(['e',c+' is a funnel word. Name the picture.']);
    if(/[\s_\-]/.test(String(a.concept).trim()))f.push(['i','Spaces and symbols removed.']);
    if(c.length>12)f.push(['w','Long name. One short word reads best.'])}
   if(a.file&&a.ratioOdd&&a.w)f.push(['w','File isn\'t 4:5 or 1:1.']);
-  if(a.file&&a.type&&c&&a.size){var p=sizes[a.type+'-'+c];if(p&&((a.size==='45'&&!p['11'])||(a.size==='11'&&!p['45'])))f.push(['w','Only '+(a.size==='45'?'4:5':'1:1')+' so far. Add '+(a.size==='45'?'1:1':'4:5')+'?'])}
+  if(a.file&&a.type&&c&&a.size){var p=sizes[a.type+'-'+c];if(p&&((a.size==='45'&&!p['11'])||(a.size==='11'&&!p['45'])))f.push(['i','Only '+(a.size==='45'?'4:5':'1:1')+' so far. Add '+(a.size==='45'?'1:1':'4:5')+' if you have it (optional).'])}
   return {ad:a,flags:f,blocked:f.some(function(x){return x[0]==='e'})}})}
 
 /* ---------- render ---------- */
 var lastOk=false;
+/* why an ad name can't be copied yet: only real name parts, never size or format */
+function copyWhy(a){var m=[],p=batchParts();
+ if(!p.aud)m.push('pick an audience');if(!p.fun)m.push('pick a funnel stage');if(!p.hint)m.push('add a URL hint');if(!p.ang)m.push('add an angle');
+ if(!a.type)m.push('choose a concept');if(!cleanName(a.concept))m.push('add a 1-word name');
+ if(!m.length)return '';if(m.length===1)return m[0].charAt(0).toUpperCase()+m[0].slice(1)+' to copy';return 'To copy: '+m.join(', ')}
 function update(){
  document.querySelectorAll('#anglePills .apill').forEach(function(b){var on=b.getAttribute('data-v')===S.anglePill;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});
  document.querySelectorAll('#stageList li').forEach(function(li){li.classList.toggle('on',li.getAttribute('data-v')===S.funnel)});
@@ -476,7 +510,7 @@ function update(){
  an.forEach(function(r){
   syncAd(r.ad);var e=r.ad.els;
   var ok=adReady(r.ad)&&!batchMissing().length;
-  e.nm.textContent=ok?adName(r.ad):adNameDraft(r.ad);e.nm.classList.toggle('draft',!ok);e.cpy.disabled=!ok;e.cpy.title=ok?'Copy ad name':'Fill in the missing parts first';
+  e.nm.textContent=ok?adName(r.ad):adNameDraft(r.ad);e.nm.classList.toggle('draft',!ok);var why=ok?'':copyWhy(r.ad);e.cpy.disabled=false;e.cpy.classList.toggle('off',!ok);e.cpy.setAttribute('aria-disabled',String(!ok));e.cpy.setAttribute('data-why',why);e.cpy.title=ok?'Copy ad name':why;e.why.textContent=why;e.why.hidden=ok;
   e.root.classList.toggle('bad',r.blocked);e.flags.textContent='';
   r.flags.forEach(function(f){var d=h('div',{cls:'flag '+f[0]},[h('span',{text:f[1]})]);
    e.flags.appendChild(d)});
@@ -491,7 +525,7 @@ function update(){
  if(issues.length){var ol=h('ul',{cls:'issues'});issues.forEach(function(t){ol.appendChild(h('li',{text:t}))});iss.appendChild(ol)}
  else iss.appendChild(h('div',{cls:'ready',text:'✓ '+namesList().length+' names ready'}));
  lastOk=!issues.length;
- ['#outA','#outB','#dlBtn'].forEach(function(id){$(id).disabled=!lastOk});if(!lastOk)closeDl();
+ ['#outA','#outB','#dlBtn'].forEach(function(id){$(id).disabled=!lastOk;$(id).title=lastOk?'':issues.join('. ')});if(!lastOk)closeDl();
  var hasFiles=S.ads.some(function(a){return a.file});$('#outC').disabled=!lastOk||!hasFiles;$('#zipNote').hidden=!(an.length&&!hasFiles)}
 
 /* ---------- outputs ---------- */
@@ -560,7 +594,7 @@ drop.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.p
 window.addEventListener('dragover',function(e){e.preventDefault()});window.addEventListener('drop',function(e){e.preventDefault()});
 
 update();
-window.__vanb={S:S,adName:adName,fileName:fileName,namesList:namesList,buildCsv:buildCsv,hintFromSlug:hintFromSlug};
+window.__vanb={guess:guess,S:S,adName:adName,fileName:fileName,namesList:namesList,buildCsv:buildCsv,hintFromSlug:hintFromSlug};
 })();
 </script>
 </body>
