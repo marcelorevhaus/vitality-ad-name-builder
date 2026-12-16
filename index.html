@@ -235,7 +235,7 @@ footer{max-width:980px;margin:0 auto;padding:0 16px 30px;color:var(--mute);font-
       <button class="btn pri" id="dlBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="dlMenu">Download <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <div class="dlmenu" id="dlMenu" role="menu" hidden>
        <button type="button" role="menuitem" id="outB">Names CSV<small>Names only</small></button>
-       <button type="button" role="menuitem" id="outC">ZIP<small>Files named by concept, variant and size + CSV</small></button>
+       <button type="button" role="menuitem" id="outC">ZIP<small>Files in a folder per ad + CSV</small></button>
       </div>
      </div>
      <button class="btn" id="outA" type="button">Copy all ad names</button>
@@ -359,17 +359,18 @@ function adReady(a){return a.type&&cleanName(a.concept)}
 /* ad name: parts separated by single spaces, e.g. Pros Una FrankRelief History Animal-Camel */
 function conceptPart(a){return cap(a.type)+'-'+cleanName(a.concept)}
 function adName(a){var p=batchParts();return [p.aud,p.fun,p.hint,p.ang,conceptPart(a)].join(' ')}
-function adNameDraft(a){var p=batchParts();return [p.aud||'?',p.fun||'Funnel',p.hint||'UrlHint',p.ang||'Angle',(a.type?cap(a.type):'Concept')+'-'+(cleanName(a.concept)||'Name')].join(' ')}
-/* image/video files inside an ad: Concept-Name-Variant Size.ext, e.g. Emo-Gasp-A 45.jpg (size only on files, never in the ad name) */
+function adNameDraft(a){var p=batchParts();return [p.aud||'Audience',p.fun||'Funnel',p.hint||'UrlHint',p.ang||'Angle',(a.type?cap(a.type):'Concept')+'-'+(cleanName(a.concept)||'Name')].join(' ')}
+/* files inside an ad (internal detail, never shown as a warning): images Concept-Name-Variant Size.ext when the aspect reads as 4:5 or 1:1,
+   e.g. Emo-Gasp-A 45.jpg, otherwise Emo-Gasp-A.jpg; videos never carry a size, e.g. Gift-Three-A.mp4 */
 var LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 function assignVariants(){
  var taken={};
  S.ads.forEach(function(a){a.variant=''});
- function key(a){return a.type+'-'+cleanName(a.concept)+'|'+(a.size||'?')}
+ function key(a){return a.type+'-'+cleanName(a.concept)+'|'+(a.vid?'vid':(a.size||'?'))}
  S.ads.forEach(function(a){if(!a.file||!adReady(a)||!a.varGuess)return;var k=key(a);taken[k]=taken[k]||{};if(!taken[k][a.varGuess]){taken[k][a.varGuess]=1;a.variant=a.varGuess}});
  S.ads.forEach(function(a){if(!a.file||!adReady(a)||a.variant)return;var k=key(a);taken[k]=taken[k]||{};for(var i=0;i<LETTERS.length;i++){var L=LETTERS.charAt(i);if(!taken[k][L]){taken[k][L]=1;a.variant=L;break}}});
 }
-function fileName(a){return conceptPart(a)+'-'+(a.variant||'A')+(a.size?' '+a.size:'')+'.'+extOf(a)}
+function fileName(a){return conceptPart(a)+'-'+(a.variant||'A')+(!a.vid&&a.size?' '+a.size:'')+'.'+extOf(a)}
 
 /* ---------- build form ---------- */
 function chips(id,name,opts,key,label){
@@ -480,17 +481,25 @@ function addFiles(list){
  arr.forEach(function(f){
   if(S.ads.some(function(a){return a.file&&a.file.name===f.name&&a.file.size===f.size&&a.file.lastModified===f.lastModified})){skipped++;return}
   var g=guess(f.name),vid=isVideo(f);if(g)applyBatchGuess(g.batch);
-  var ad={id:nextId++,file:f,name:f.name,vid:vid,w:0,h:0,type:g?g.type:'',concept:g?g.name:'',gType:!!(g&&g.type),gName:!!(g&&g.name),varGuess:g?g.v:'',variant:'',size:'',ratioOdd:false,els:{}};
+  var ad={id:nextId++,file:f,name:f.name,vid:vid,w:0,h:0,type:g?g.type:'',concept:g?g.name:'',gType:!!(g&&g.type),gName:!!(g&&g.name),varGuess:g?g.v:'',variant:'',size:'',els:{}};
   S.ads.push(ad);renderAd(ad);
   var url=URL.createObjectURL(f);
-  function dims(w,hh){ad.w=w;ad.h=hh;var s=sizeFromRatio(w,hh);ad.ratioOdd=!s;ad.size=s;update()}
-  if(vid){var v=ad.els.thumb;v.onloadedmetadata=function(){dims(v.videoWidth,v.videoHeight)};v.onerror=function(){ad.ratioOdd=true;update()};v.src=url}
-  else{var im=ad.els.thumb;im.onload=function(){dims(im.naturalWidth,im.naturalHeight)};im.onerror=function(){ad.ratioOdd=true;im.alt='Preview not available';update()};im.src=url}
+  /* dimensions only pick the internal image file-name size; videos never need them, so nothing waits on this */
+  function dims(w,hh){ad.w=w;ad.h=hh;ad.size=vid?'':sizeFromRatio(w,hh);update()}
+  if(vid){var v=ad.els.thumb,done=false;v.muted=true;
+   /* no preview (codec the browser can't play, e.g. HEVC on some systems): swap in a plain "Video" tile; the file still goes in the ZIP */
+   var noPrev=function(){if(done)return;done=true;try{v.removeAttribute('src');v.load()}catch(x){}var ph=h('div',{cls:'thumb ph',text:'Video'});if(v.parentNode)v.parentNode.replaceChild(ph,v);ad.els.thumb=ph;URL.revokeObjectURL(url)};
+   v.onloadedmetadata=function(){if(!v.videoWidth){noPrev();return}dims(v.videoWidth,v.videoHeight);try{v.currentTime=Math.min(0.1,(v.duration||1)/2)}catch(x){}};
+   v.onloadeddata=function(){done=true};
+   v.onerror=function(){noPrev()};
+   setTimeout(function(){if(!done&&!v.videoWidth)noPrev()},10000);
+   v.src=url}
+  else{var im=ad.els.thumb;im.onload=function(){dims(im.naturalWidth,im.naturalHeight)};im.onerror=function(){im.alt='Preview not available'};im.src=url}
  });
  if(skipped)toast(skipped+' file(s) already added, skipped');
  update()}
 function addTyped(){
- var ad={id:nextId++,file:null,name:'',vid:false,w:0,h:0,type:'',concept:'',gType:false,gName:false,varGuess:'',variant:'',size:'',ratioOdd:false,els:{}};
+ var ad={id:nextId++,file:null,name:'',vid:false,w:0,h:0,type:'',concept:'',gType:false,gName:false,varGuess:'',variant:'',size:'',els:{}};
  S.ads.push(ad);renderAd(ad);update();ad.els.type.focus()}
 
 var CPY_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
@@ -498,7 +507,7 @@ var OK_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 function sel(opts){var s=h('select');opts.forEach(function(o){s.appendChild(h('option',{value:o[0],text:o[1]}))});return s}
 function renderAd(ad){
  var e=ad.els={};
- e.thumb=!ad.file?h('div',{cls:'thumb ph','aria-hidden':'true',text:'Aa'}):ad.vid?h('video',{cls:'thumb',muted:'',playsinline:'',preload:'metadata'}):h('img',{cls:'thumb',alt:ad.name});
+ e.thumb=!ad.file?h('div',{cls:'thumb ph','aria-hidden':'true',text:'Aa'}):ad.vid?h('video',{cls:'thumb',muted:'',playsinline:'',preload:'auto'}):h('img',{cls:'thumb',alt:ad.name});
  e.fn=h('div',{cls:'fn'});
  e.type=sel([['','Choose concept']].concat(TYPES.map(function(t){return [t.v,cap(t.v)+' - '+t.n]})));
  e.concept=h('input',{type:'text',placeholder:'Gasp',maxlength:'20',autocomplete:'off',spellcheck:'false'});e.concept.value=ad.concept;
@@ -522,7 +531,7 @@ function renderAd(ad){
 
 function syncAd(ad){
  var e=ad.els;
- e.fn.textContent=ad.file?ad.name+(ad.w?'  ·  '+ad.w+'×'+ad.h:'')+(adReady(ad)?'  →  '+fileName(ad):''):'Typed concept';
+ e.fn.textContent=ad.file?ad.name+(adReady(ad)?'  →  '+fileName(ad):''):'Typed concept';
  if(e.type.value!==ad.type)e.type.value=ad.type;
  var t=TYPES.filter(function(x){return x.v===ad.type})[0];
  e.tdesc.textContent=t?t.n+' · e.g. '+t.ex:'Pick what the picture is. Tap ? for examples.'}
@@ -530,8 +539,6 @@ function syncAd(ad){
 /* ---------- validation ---------- */
 function analyze(){
  assignVariants();
- var sizes={};
- S.ads.forEach(function(a){var c=cleanName(a.concept);if(a.file&&a.type&&c&&a.size){var k=a.type+'-'+c;sizes[k]=sizes[k]||{};sizes[k][a.size]=1}});
  return S.ads.map(function(a){
   var f=[],c=cleanName(a.concept);
   if(!a.type)f.push(['e','Choose a concept.']);
@@ -541,13 +548,11 @@ function analyze(){
    if(FUNNEL_WORDS.indexOf(c.toUpperCase())>-1)f.push(['e',c+' is a funnel word. Name the picture.']);
    if(/[\s_\-]/.test(String(a.concept).trim()))f.push(['i','Spaces and symbols removed.']);
    if(c.length>12)f.push(['w','Long name. One short word reads best.'])}
-  if(a.file&&a.ratioOdd&&a.w)f.push(['w','File isn\'t 4:5 or 1:1.']);
-  if(a.file&&a.type&&c&&a.size){var p=sizes[a.type+'-'+c];if(p&&((a.size==='45'&&!p['11'])||(a.size==='11'&&!p['45'])))f.push(['i','Only '+(a.size==='45'?'4:5':'1:1')+' so far. Add '+(a.size==='45'?'1:1':'4:5')+' if you have it (optional).'])}
   return {ad:a,flags:f,blocked:f.some(function(x){return x[0]==='e'})}})}
 
 /* ---------- render ---------- */
 var lastOk=false;
-/* why an ad name can't be copied yet: only real name parts, never size or format */
+/* why an ad name can't be copied yet: only real name parts */
 function copyWhy(a){var m=[],p=batchParts();
  if(!p.aud)m.push('pick an audience');if(!p.fun)m.push('pick a funnel stage');if(!p.hint)m.push('add a URL hint');if(!p.ang)m.push('add an angle');
  if(!a.type)m.push('choose a concept');if(!cleanName(a.concept))m.push('add a 1-word name');
@@ -608,11 +613,11 @@ function makeZip(files){
  var dd=(((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate())&0xFFFF;
  var parts=[],central=[],offset=0;
  files.forEach(function(f){
-  var nb=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length;
+  var nb=enc.encode(f.name),crc=f.crc,sz=f.size;
   var lh=new DataView(new ArrayBuffer(30));
   lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);lh.setUint16(10,dt,true);lh.setUint16(12,dd,true);
   lh.setUint32(14,crc,true);lh.setUint32(18,sz,true);lh.setUint32(22,sz,true);lh.setUint16(26,nb.length,true);lh.setUint16(28,0,true);
-  parts.push(new Uint8Array(lh.buffer),nb,f.data);
+  parts.push(new Uint8Array(lh.buffer),nb,f.data); /* f.data is the File itself: the browser streams it into the ZIP blob, no copy in memory */
   var ch=new DataView(new ArrayBuffer(46));
   ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);ch.setUint16(12,dt,true);ch.setUint16(14,dd,true);
   ch.setUint32(16,crc,true);ch.setUint32(20,sz,true);ch.setUint32(24,sz,true);ch.setUint16(28,nb.length,true);ch.setUint16(30,0,true);ch.setUint16(32,0,true);ch.setUint16(34,0,true);ch.setUint16(36,0,true);ch.setUint32(38,0,true);ch.setUint32(42,offset,true);
@@ -622,13 +627,21 @@ function makeZip(files){
  var end=new DataView(new ArrayBuffer(22));
  end.setUint32(0,0x06054b50,true);end.setUint16(4,0,true);end.setUint16(6,0,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,cdSize,true);end.setUint32(16,offset,true);end.setUint16(20,0,true);
  return new Blob(parts.concat(central,[new Uint8Array(end.buffer)]),{type:'application/zip'})}
-function readBytes(file){return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(new Uint8Array(fr.result))};fr.onerror=function(){rej(fr.error)};fr.readAsArrayBuffer(file)})}
+function readChunk(blob){return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(new Uint8Array(fr.result))};fr.onerror=function(){rej(fr.error)};fr.readAsArrayBuffer(blob)})}
+/* CRC32 of a file read in 4 MB chunks, so big videos never sit whole in memory */
+function crcFile(file){var CH=4194304,pos=0,c=0xFFFFFFFF;
+ function step(){if(pos>=file.size)return Promise.resolve((c^0xFFFFFFFF)>>>0);var end=Math.min(file.size,pos+CH);
+  return readChunk(file.slice(pos,end)).then(function(u8){for(var i=0;i<u8.length;i++)c=CRC_T[(c^u8[i])&0xFF]^(c>>>8);pos=end;return step()})}
+ return step()}
 $('#outC').addEventListener('click',function(){
  if(!lastOk)return;closeDl();var btn=this,old=btn.innerHTML;btn.disabled=true;
- var fa=S.ads.filter(function(a){return a.file});if(!fa.length){btn.disabled=false;return}toast('Building ZIP…');
- Promise.all(fa.map(function(a){return readBytes(a.file)})).then(function(bufs){
-  assignVariants();var files=fa.map(function(a,i){return {name:adName(a)+'/'+fileName(a),data:bufs[i]}});
-  files.push({name:fileStem()+'.csv',data:new TextEncoder().encode(buildCsv(fa))});
+ var fa=S.ads.filter(function(a){return a.file});if(!fa.length){btn.disabled=false;return}
+ var total=0;fa.forEach(function(a){total+=a.file.size});
+ if(total>4000000000){btn.disabled=false;toast('Too much for one ZIP (over 4 GB). Download fewer ads at a time.');return}
+ toast('Building ZIP…');
+ fa.reduce(function(pr,a){return pr.then(function(list){return crcFile(a.file).then(function(c){list.push(c);return list})})},Promise.resolve([])).then(function(crcs){
+  assignVariants();var files=fa.map(function(a,i){return {name:adName(a)+'/'+fileName(a),data:a.file,size:a.file.size,crc:crcs[i]}});
+  var csv=new TextEncoder().encode(buildCsv(fa));files.push({name:fileStem()+'.csv',data:csv,size:csv.length,crc:crc32(csv)});
   download(makeZip(files),fileStem()+'.zip');toast('ZIP downloaded ('+files.length+' files)')
  }).catch(function(){toast('Could not read a file - try again')}).then(function(){btn.innerHTML=old;update()})});
 
