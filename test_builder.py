@@ -118,6 +118,20 @@ with sync_playwright() as p:
         chk_path(r['csvname'])
         if not r['ok']: bad.append(('fan',code,r))
         res['codes'][code]=r
+    # PlantsBtb on index.html, and url-hints.json stays identical to the embedded HINT_MAP
+    ip=ctx.new_page(); ip.on('pageerror',lambda x:errs.append(str(x))); ip.on('console',lambda m:errs.append(m.text) if m.type=='error' else None)
+    ip.goto('file:///workspace/builder-update/index.html')
+    ip.fill('#url','https://www.vitalityextracts.com/pages/5-anti-aging-plants-are-better-than-botox')
+    res['plants_btb']={'hint':ip.input_value('#hint'),'status':ip.locator('#urlStatus').inner_text()}
+    if res['plants_btb']['hint']!='PlantsBtb' or 'from the hint map' not in res['plants_btb']['status']: bad.append(('plants',res['plants_btb']))
+    hints=json.load(open('/workspace/builder-update/url-hints.json'))
+    block=re.search(r'var HINT_MAP=\{(.*?)\n\};',open('/workspace/builder-update/index.html').read(),re.S)
+    embedded=dict(re.findall(r"'([^']+)'\s*:\s*'([^']+)'",block.group(1) if block else ''))
+    only_json=sorted(set(hints)-set(embedded)); only_html=sorted(set(embedded)-set(hints))
+    val_mismatch=sorted(k for k in hints if k in embedded and hints[k]!=embedded[k])
+    res['hint_sync']={'keys':len(hints),'only_json':only_json,'only_html':only_html,'val_mismatch':val_mismatch}
+    if hints!=embedded: bad.append(('url-hints.json',only_json,only_html,val_mismatch))
+    if hints.get('pages/5-anti-aging-plants-are-better-than-botox')!='PlantsBtb': bad.append(('plants key',hints.get('pages/5-anti-aging-plants-are-better-than-botox')))
     b.close()
 src=open('/workspace/builder-update/vitality-ad-name-builder.html').read()
 res['src_grep']=[l.strip()[:120] for l in src.splitlines() if re.search(r"join\('_'\)|'_'\+|\+'_'",l)]

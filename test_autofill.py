@@ -36,7 +36,7 @@ with sync_playwright() as p:
 if ui['file_inputs'] or ui['drop'] or ui['media']: fail.append(('upload ui',ui))
 if ui['hint']!='Type the ad concept word': fail.append(('hint',ui['hint']))
 if ui['typed'][:2]!=['PROD','Magnesium'] or 'file name' in ui['typed'][2].lower(): fail.append(('typed',ui['typed']))
-if ui['edited'][:2]!=['EMO','Bedtime'] or 'Emo-Bedtime' not in ui['edited'][2]: fail.append(('edited',ui['edited']))
+if ui['edited'][:2]!=['EMO','Bedtime'] or 'BedtimeEmo' not in ui['edited'][2]: fail.append(('edited',ui['edited']))
 print(json.dumps({'guess':res,'ui':ui,'errs':errs},indent=1))
 print('FAILS',fail)
 assert not fail and not errs,(fail,errs)

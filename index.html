@@ -268,9 +268,11 @@ var FUNNEL_WORDS=['UNA','PRB','SOL','PRD','MST','AWR','MID','SALE','PROMO'];
 var STOP=['a','an','the','of','to','for','and','or','in','on','at','by','is','are','was','be','your','you','my','our','its','it','with','from','that','this','how','why','what','pages','products','collections','blogs','vitality'];
 /* long product words shortened the way the team writes hints (FrankRelief, Heli5Benefits) so more whole words fit in 15 */
 var SHORT={frankincense:'frank',helichrysum:'heli'};
-/* ---------- URL-hint map: known LPs -> approved hint (edit here) ----------
+/* ---------- URL-hint map: known LPs -> approved hint (offline fallback) ----------
    Key = URL path without the domain or leading slash; value = the hint used in ad names (PascalCase, max 15).
-   Checked first when a landing page URL is entered; unknown pages fall back to hintFromSlug(). Source: /workspace/meta-rename/notes.md */
+   url-hints.json is the shared source of truth and is merged over this map on load.
+   This object is the file:// and offline fallback; keep every entry in sync with url-hints.json.
+   Checked first when a landing page URL is entered; unknown pages fall back to hintFromSlug(). */
 var HINT_MAP={
  'pages/frankincense-balm-relief':'FrankRelief',
  'pages/hair-envy-fphl':'HairFphl',
@@ -297,7 +299,8 @@ var HINT_MAP={
  'products/frankincense-body-balm':'FrankPdp',
  'pages/frank-and-helichrysum':'FrankHeli',
  'pages/frankincense-seven-reasons':'Frank7Reasons',
- 'pages/5-benefits-helichrysum-balm':'Heli5Benefits'
+ 'pages/5-benefits-helichrysum-balm':'Heli5Benefits',
+ 'pages/5-anti-aging-plants-are-better-than-botox':'PlantsBtb'
 };
 var BASE='https://vitalityextracts.com';
 
@@ -644,6 +647,14 @@ $('#addTyped').addEventListener('click',addTyped);
 
 update();
 window.__vanb={guess:guess,S:S,adName:adName,fileName:fileName,namesList:namesList,buildCsv:buildCsv,hintFromSlug:hintFromSlug,parseUrl:parseUrl,HINT_MAP:HINT_MAP};
+/* Merge url-hints.json (shared source of truth) over the embedded fallback. file:// and offline keep HINT_MAP as-is. */
+if(location.protocol!=='file:'){
+ fetch('./url-hints.json',{cache:'no-store'}).then(function(r){if(!r.ok)return null;return r.json()}).then(function(data){
+  if(!data||typeof data!=='object'||Array.isArray(data))return;
+  for(var k in data){if(Object.prototype.hasOwnProperty.call(data,k)&&typeof data[k]==='string')HINT_MAP[k]=data[k]}
+  if(S.hintAuto&&String($('#url').value||'').trim())onUrl();
+ }).catch(function(){});
+}
 })();
 </script>
 </body>
